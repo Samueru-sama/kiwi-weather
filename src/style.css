@@ -1,0 +1,98 @@
+window.weather { font-family: Inter, Cantarell, sans-serif; }
+
+.sky-clear-day    { background: linear-gradient(to bottom, #2C6FC9, #6BAAE8); }
+.sky-partly-day   { background: linear-gradient(to bottom, #47739F, #8FB0CF); }
+.sky-cloudy-day   { background: linear-gradient(to bottom, #5F7588, #A2B1BE); }
+.sky-fog-day      { background: linear-gradient(to bottom, #7D8A95, #B9C1C8); }
+.sky-rain-day     { background: linear-gradient(to bottom, #4A5866, #7F8C98); }
+.sky-snow-day     { background: linear-gradient(to bottom, #6F84A0, #B3C1D2); }
+.sky-storm        { background: linear-gradient(to bottom, #262B36, #4D5462); }
+.sky-clear-night  { background: linear-gradient(to bottom, #0A1230, #26375F); }
+.sky-cloudy-night { background: linear-gradient(to bottom, #1B2230, #39445A); }
+.sky-rain-night   { background: linear-gradient(to bottom, #141A24, #2E3746); }
+.sky-snow-night   { background: linear-gradient(to bottom, #1C2436, #46526B); }
+
+.weather-pane, .city-card { color: white; }
+.weather-pane headerbar { background: none; box-shadow: none; color: white; }
+.weather-pane scrolledwindow, .weather-pane viewport { background: none; }
+.weather-pane label link { color: white; }
+
+/* Sidebar: the current sky, darkened, instead of the default grey. */
+window.weather overlay-split-view > .sidebar-pane { background: none; }
+.sidebar-sky { box-shadow: inset 0 0 0 9999px alpha(black, 0.32); color: white; }
+.sidebar-sky headerbar { background: none; box-shadow: none; }
+.city-card { box-shadow: 0 1px 3px alpha(black, 0.25); }
+.city-list { background: none; }
+.city-list row { padding: 4px 8px; background: none; }
+.city-list row:selected .city-card { box-shadow: inset 0 0 0 2px alpha(white, 0.85), 0 1px 3px alpha(black, 0.25); }
+.city-card { border-radius: 12px; padding: 10px 12px; min-height: 64px; }
+.city-name { font-size: 17px; font-weight: 700; }
+.city-cond { font-size: 12px; font-weight: 500; opacity: 0.85; }
+.city-temp { font-size: 32px; font-weight: 300; }
+.city-hl   { font-size: 12px; font-weight: 500; opacity: 0.85; }
+.city-list button.remove { opacity: 0; min-width: 22px; min-height: 22px; padding: 0; margin: 2px;
+  background: alpha(black, 0.35); color: white; }
+.city-list row:hover button.remove, .city-list button.remove:focus-visible { opacity: 1; }
+
+/* Sidebar city card, as in macOS */
+.city-sub { font-size: 13px; font-weight: 500; opacity: 0.85; }
+
+/* Weather pane */
+.hero { margin: 6px 0 10px 0; text-shadow: 0 1px 2px alpha(black, 0.3), 0 0 12px alpha(black, 0.15); }
+.hero-loc  { font-size: 13px; font-weight: 700; opacity: 0.85; }
+.hero-city { font-size: 32px; font-weight: 500; }
+.hero-temp { font-size: 88px; font-weight: 200; margin-left: 28px; }
+.hero-desc { font-size: 19px; font-weight: 600; }
+.hero-hl   { font-size: 17px; font-weight: 500; opacity: 0.9; }
+
+.glass { background-color: alpha(black, 0.16); border-radius: 16px; padding: 11px 13px; }
+.card-title { font-size: 11.5px; font-weight: 600; letter-spacing: -0.1px; opacity: 0.6; }
+.card-glyph { opacity: 0.6; margin: -2px -2px -2px -4px; }
+separator.glass-sep { background: alpha(white, 0.18); min-height: 1px; }
+
+.cond-title { font-size: 17px; font-weight: 700; }
+.cond-sub   { font-size: 13px; font-weight: 500; opacity: 0.7; }
+.hour-time  { font-size: 14.5px; font-weight: 600; }
+.hour-val   { font-size: 17px; font-weight: 600; }
+.precip-val { color: #82D3FF; }
+
+.day-name { font-size: 17px; font-weight: 600; margin: 3px 0; }
+.day-low  { font-size: 17px; font-weight: 500; opacity: 0.55; }
+.day-high { font-size: 17px; font-weight: 500; }
+.precip   { font-size: 11px; font-weight: 700; color: #82D3FF; }
+
+.tile-value { font-size: 30px; font-weight: 400; }
+.tile-sub   { font-size: 17px; font-weight: 600; }
+.tile-desc  { font-size: 13.5px; font-weight: 500; }
+.dim { opacity: 0.6; }
+.row-name { font-size: 14.5px; font-weight: 600; margin: 6px 0; }
+.row-val  { font-size: 14.5px; font-weight: 500; opacity: 0.7; }
+.dial-small { font-size: 11px; font-weight: 600; opacity: 0.8; }
+.dial-value { font-size: 17px; font-weight: 700; }
+.footer { font-size: 13px; opacity: 0.65; margin-top: 8px; }
+
+/* Detail popovers */
+popover.detail > contents { background-color: #252c38; border-radius: 18px; padding: 10px 6px 10px 12px; color: white; }
+popover.detail > arrow { background-color: #252c38; }
+.detail-title { font-size: 14px; font-weight: 700; }
+.day-letter { font-size: 11px; font-weight: 600; opacity: 0.6; }
+button.day { min-width: 30px; min-height: 30px; padding: 0; border-radius: 999px; background: none; box-shadow: none;
+  font-size: 13px; font-weight: 600; }
+button.day.today { color: #5AC8FA; }
+button.day.selected { background: white; color: #1c2330; }
+button.day.today.selected { background: #5AC8FA; color: white; }
+.detail-date { font-size: 13px; font-weight: 600; }
+.detail-value { font-size: 26px; font-weight: 600; }
+.detail-sub { font-size: 12px; font-weight: 500; opacity: 0.7; margin-top: -6px; }
+.detail-h { font-size: 15px; font-weight: 700; }
+.detail-text { font-size: 13px; font-weight: 500; opacity: 0.9; }
+.glass:focus-visible { outline: 2px solid alpha(white, 0.7); outline-offset: -2px; }
+
+/* Popover animation: the frame scales in on open, and new content fades in. */
+@keyframes detail-pop { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
+@keyframes detail-fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+popover.detail.opening > contents { animation: detail-pop 200ms cubic-bezier(0.2, 0.9, 0.3, 1); }
+.detail-body { animation: detail-fade 240ms ease-out; }
+.cal-day { font-size: 12px; font-weight: 600; }
+.cal-day.today { color: #5AC8FA; }
+.full-moon { background: alpha(white, 0.14); border-radius: 10px; padding: 2px 0; }

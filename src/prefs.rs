@@ -1,0 +1,188 @@
+//! Preferences and About dialogs.
+
+use crate::settings::Settings;
+use crate::{APP_ID, APP_NAME, VERSION};
+use adw::prelude::*;
+use gtk::glib;
+use std::cell::RefCell;
+use std::rc::Rc;
+
+const WEBSITE: &str = "https://github.com/kem-a/kiwiweather";
+/// The Kiwi GNOME Shell extension, which draws the top bar button and the date menu section.
+const KIWI_URL: &str = "https://extensions.gnome.org/extension/8276/kiwi-is-not-apple/";
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Desktop {
+    Gnome,
+    Kde,
+    Other,
+}
+
+pub fn desktop() -> Desktop {
+    let d = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().to_uppercase();
+    if d.contains("GNOME") {
+        Desktop::Gnome
+    } else if d.contains("KDE") {
+        Desktop::Kde
+    } else {
+        Desktop::Other
+    }
+}
+
+/// The preferences dialog. Every change calls `changed` with the new settings.
+pub fn dialog(current: &Settings, changed: impl Fn(Settings) + 'static) -> adw::PreferencesDialog {
+    let state = Rc::new(RefCell::new(current.clone()));
+    let changed = Rc::new(changed);
+    let update = {
+        let (state, changed) = (state.clone(), changed.clone());
+        move |f: &dyn Fn(&mut Settings)| {
+            f(&mut state.borrow_mut());
+            changed(state.borrow().clone());
+        }
+    };
+    let update = Rc::new(update);
+
+    let page = adw::PreferencesPage::new();
+
+    let units = adw::PreferencesGroup::builder().title("Units").build();
+    let toggle = adw::ToggleGroup::builder().valign(gtk::Align::Center).build();
+    toggle.add(adw::Toggle::builder().name("metric").label("°C").tooltip("Metric").build());
+    toggle.add(adw::Toggle::builder().name("imperial").label("°F").tooltip("Imperial").build());
+    toggle.set_active_name(Some(if current.imperial { "imperial" } else { "metric" }));
+    toggle.connect_active_name_notify(glib::clone!(#[strong] update, move |t| {
+        let imperial = t.active_name().as_deref() == Some("imperial");
+        update(&|s| s.imperial = imperial);
+    }));
+    let row = adw::ActionRow::builder()
+        .title("Temperature")
+        .subtitle("°F also switches to mph, inches, miles and inHg")
+        .build();
+    row.add_suffix(&toggle);
+    units.add(&row);
+    page.add(&units);
+
+    let location = adw::PreferencesGroup::builder().title("Location").build();
+    let loc = adw::SwitchRow::builder()
+        .title("Use My Location")
+        .subtitle("Shows the weather where you are, from the system location service. Only coordinates rounded to about 1 km go to Open-Meteo.")
+        .active(current.location)
+        .build();
+    loc.set_widget_name("location");
+    loc.connect_active_notify(glib::clone!(#[strong] update, move |r| {
+        let on = r.is_active();
+        update(&|s| s.location = on);
+    }));
+    location.add(&loc);
+    page.add(&location);
+
+    let desk = desktop();
+    let kiwi = desk == Desktop::Gnome && crate::integration::kiwi_active();
+    let shell = adw::PreferencesGroup::builder().title("Desktop").build();
+    let top_hint = if kiwi {
+        "A weather button with the temperature, drawn by the Kiwi extension. Click it to open Kiwi Weather, which keeps running when its window is closed."
+    } else if crate::tray::host_available() {
+        "A tray icon with the weather and temperature. Click it to open Kiwi Weather, which keeps running when its window is closed."
+    } else if desk == Desktop::Gnome {
+        "Needs the Kiwi extension or a tray extension, such as AppIndicator Support."
+    } else {
+        "Needs a system tray, which isn't running."
+    };
+    let top = adw::SwitchRow::builder().title("Show in Top Bar").subtitle(top_hint).active(current.top_bar).build();
+    top.set_widget_name("top_bar");
+    top.connect_active_notify(glib::clone!(#[strong] update, move |r| {
+        let on = r.is_active();
+        update(&|s| s.top_bar = on);
+    }));
+    shell.add(&top);
+
+    let background = adw::SwitchRow::builder()
+        .title("Run in Background")
+        .subtitle("Keep running when the window is closed, so the top bar and date menu stay up to date")
+        .active(current.background)
+        .build();
+    background.connect_active_notify(glib::clone!(#[strong] update, move |r| {
+        let on = r.is_active();
+        update(&|s| s.background = on);
+    }));
+    shell.add(&background);
+
+    let login = adw::SwitchRow::builder()
+        .title("Start on Login")
+        .subtitle("Start without a window when you log in")
+        .active(current.autostart)
+        .build();
+    login.set_widget_name("autostart");
+    login.connect_active_notify(glib::clone!(#[strong] update, move |r| {
+        let on = r.is_active();
+        update(&|s| s.autostart = on);
+    }));
+    shell.add(&login);
+    page.add(&shell);
+
+    // GNOME's date menu has no app API; the Kiwi extension shows these hours there.
+    if desk == Desktop::Gnome {
+        let menu = adw::PreferencesGroup::builder()
+            .title("Date Menu")
+            .description("GNOME only. The Kiwi GNOME Shell extension shows the next five hours in the date and calendar menu.")
+            .build();
+        let show = adw::SwitchRow::builder()
+            .title("Show in Date Menu")
+            .subtitle(if kiwi { "" } else { "Needs the Kiwi extension, which isn’t running" })
+            .active(current.date_menu)
+            .build();
+        if !kiwi {
+            let get = gtk::LinkButton::with_label(KIWI_URL, "Get Kiwi");
+            get.set_valign(gtk::Align::Center);
+            show.add_suffix(&get);
+        }
+        let what = adw::ComboRow::builder()
+            .title("Date Menu Shows")
+            .sensitive(current.date_menu)
+            .model(&gtk::StringList::new(&["Temperature", "Precipitation", "Wind"]))
+            .selected(match current.calendar_metric.as_str() {
+                "precipitation" => 1,
+                "wind" => 2,
+                _ => 0,
+            })
+            .build();
+        what.connect_selected_notify(glib::clone!(#[strong] update, move |c| {
+            let metric = ["temperature", "precipitation", "wind"][c.selected().min(2) as usize];
+            update(&|s| s.calendar_metric = metric.into());
+        }));
+        show.connect_active_notify(glib::clone!(#[strong] update, #[weak] what, move |r| {
+            let on = r.is_active();
+            what.set_sensitive(on);
+            update(&|s| s.date_menu = on);
+        }));
+        menu.add(&show);
+        menu.add(&what);
+        page.add(&menu);
+    }
+
+    let dialog = adw::PreferencesDialog::builder().title("Preferences").search_enabled(false).build();
+    dialog.add(&page);
+    dialog
+}
+
+pub fn about() -> adw::AboutDialog {
+    let about = adw::AboutDialog::builder()
+        .application_name(APP_NAME)
+        .application_icon(APP_ID)
+        .version(VERSION)
+        .developer_name("Arnis Kemlers")
+        .developers(vec!["Arnis Kemlers"])
+        .website(WEBSITE)
+        .issue_url(format!("{WEBSITE}/issues"))
+        .license_type(gtk::License::Gpl30)
+        .copyright("© 2026 Arnis Kemlers")
+        .build();
+    about.add_credit_section(Some("Weather Data"), &["Open-Meteo https://open-meteo.com/"]);
+    about.add_legal_section(
+        "Weather data",
+        Some("Open-Meteo.com"),
+        gtk::License::Custom,
+        Some("Weather data by Open-Meteo.com, licensed under CC BY 4.0."),
+    );
+    about.add_legal_section("Meteocons icons", Some("© 2020-present Bas Milius"), gtk::License::MitX11, None);
+    about
+}

@@ -1,0 +1,147 @@
+#!/bin/sh
+#
+# Build AnyLinux AppImage for Kiwi Weather using quick-sharun + sharun
+#
+# Produces a truly portable AppImage that works on any Linux distro,
+# including old glibc, musl-based, and non-FHS systems.
+#
+# The script auto-detects whether it's running inside Arch Linux.
+# If not, it will use podman to run itself inside a container.
+#
+# Usage:  ./scripts/make-anyimage.sh
+# Output: ./build-anyimage/dist/KiwiWeather-<version>-anylinux-<arch>.AppImage
+#
+
+set -eu
+
+CONTAINER_IMAGE="ghcr.io/pkgforge-dev/archlinux:latest"
+
+# ── Container bootstrap ─────────────────────────────────────────────
+# If not running inside the Arch container, re-exec inside one.
+_inside_arch() {
+    [ -f /etc/arch-release ] 2>/dev/null
+}
+
+if ! _inside_arch; then
+    if ! command -v podman >/dev/null 2>&1; then
+        echo "Error: podman is required to build outside of Arch Linux."
+        echo "Install it with your package manager, e.g.:"
+        echo "  sudo dnf install podman   # Fedora"
+        echo "  sudo apt install podman   # Debian/Ubuntu"
+        exit 1
+    fi
+
+    # Check if image is available locally
+    if ! podman image exists "$CONTAINER_IMAGE" 2>/dev/null; then
+        printf "Arch container image not found locally.\n"
+        printf "Pull %s? [Y/n] " "$CONTAINER_IMAGE"
+        read -r answer </dev/tty || answer=""
+        case "$answer" in
+            [nN]*) echo "Aborted."; exit 1 ;;
+        esac
+        podman pull "$CONTAINER_IMAGE"
+    fi
+
+    # Throwaway container, removed after the build so nothing is left behind.
+    echo "=== Building in a temporary Arch Linux container ==="
+    exec podman run --rm \
+        -v "$PWD":/src:Z \
+        -w /src \
+        "$CONTAINER_IMAGE" \
+        sh scripts/make-anyimage.sh
+fi
+
+# ── From here on we are inside Arch Linux ────────────────────────────
+
+ARCH=$(uname -m)
+SHARUN_URL="https://raw.githubusercontent.com/pkgforge-dev/Anylinux-AppImages/refs/heads/main/useful-tools/quick-sharun.sh"
+DEBLOATED_URL="https://raw.githubusercontent.com/pkgforge-dev/Anylinux-AppImages/refs/heads/main/useful-tools/get-debloated-pkgs.sh"
+
+# ── Install build dependencies ──────────────────────────────────────
+echo "Installing build dependencies..."
+echo "---------------------------------------------------------------"
+pacman -Syu --noconfirm \
+    base-devel \
+    rust \
+    glib2 \
+    gtk4 \
+    libadwaita \
+    desktop-file-utils \
+    squashfs-tools \
+    patchelf \
+    wget \
+    xorg-server-xvfb \
+    zsync
+
+# ── Install debloated packages ──────────────────────────────────────
+echo "Installing debloated packages..."
+echo "---------------------------------------------------------------"
+if command -v get-debloated-pkgs >/dev/null 2>&1; then
+    get-debloated-pkgs --add-common --prefer-nano
+else
+    wget --retry-connrefused --tries=30 "$DEBLOATED_URL" -O /tmp/get-debloated-pkgs.sh
+    chmod +x /tmp/get-debloated-pkgs.sh
+    /tmp/get-debloated-pkgs.sh --add-common --prefer-nano
+fi
+
+# The debloated gtk4 can lag behind the repo libadwaita (aarch64 gtk4-mini
+# 4.22.5 vs libadwaita needing >= 4.23.1). Fall back to the repo gtk4 then.
+if ! pkg-config --exists libadwaita-1; then
+    echo "Debloated gtk4 too old for libadwaita, reinstalling repo gtk4..."
+    pacman -S --noconfirm gtk4
+fi
+
+# ── Build and install kiwi-weather ───────────────────────────────────
+echo "Building kiwi-weather..."
+echo "---------------------------------------------------------------"
+# A separate target dir keeps this build apart from the host's target/
+rm -rf build-anyimage
+export CARGO_TARGET_DIR="$PWD/build-anyimage/target"
+cargo build --release
+install -Dm755 "$CARGO_TARGET_DIR/release/kiwi-weather" /usr/bin/kiwi-weather
+install -Dm644 data/com.github.KiwiWeather.desktop /usr/share/applications/com.github.KiwiWeather.desktop
+install -Dm644 data/com.github.KiwiWeather.metainfo.xml /usr/share/metainfo/com.github.KiwiWeather.metainfo.xml
+install -Dm644 data/icons/hicolor/scalable/apps/com.github.KiwiWeather.svg \
+    /usr/share/icons/hicolor/scalable/apps/com.github.KiwiWeather.svg
+install -Dm644 data/icons/hicolor/symbolic/apps/com.github.KiwiWeather-symbolic.svg \
+    /usr/share/icons/hicolor/symbolic/apps/com.github.KiwiWeather-symbolic.svg
+
+# ── Get version ──────────────────────────────────────────────────────
+VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+
+# ── Configure AppImage ───────────────────────────────────────────────
+export ARCH VERSION
+export APPDIR=./build-anyimage/AppDir
+export OUTPATH=./build-anyimage/dist
+export OUTNAME="KiwiWeather-${VERSION}-anylinux-${ARCH}.AppImage"
+export UPINFO="gh-releases-zsync|kem-a|kiwiweather|latest|*anylinux*${ARCH}.AppImage.zsync"
+export ICON=/usr/share/icons/hicolor/scalable/apps/com.github.KiwiWeather.svg
+export DESKTOP=/usr/share/applications/com.github.KiwiWeather.desktop
+export ANYLINUX_LIB=1
+
+# ── Download quick-sharun if not already available ───────────────────
+if command -v quick-sharun >/dev/null 2>&1; then
+    QS=quick-sharun
+else
+    wget --retry-connrefused --tries=30 "$SHARUN_URL" -O /tmp/quick-sharun
+    chmod +x /tmp/quick-sharun
+    QS=/tmp/quick-sharun
+fi
+
+# ── Bundle with quick-sharun ────────────────────────────────────────
+echo "Bundling AppImage..."
+echo "---------------------------------------------------------------"
+
+# quick-sharun auto-detects GTK4, libadwaita and their deps.
+"$QS" /usr/bin/kiwi-weather
+
+# ── Create AppImage ─────────────────────────────────────────────────
+"$QS" --make-appimage
+
+# ── Clean up intermediate artifacts ─────────────────────────────────
+rm -rf "$APPDIR"
+rm -f "$OUTPATH"/appinfo
+
+echo ""
+echo "=== AnyLinux AppImage created ==="
+echo "Output: $OUTPATH/$OUTNAME"

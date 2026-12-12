@@ -1,0 +1,199 @@
+//! Tray icon with the current weather, for any panel with a StatusNotifierItem host: KDE Plasma,
+//! or GNOME with a tray extension such as AppIndicator Support.
+
+use crate::api::Forecast;
+use crate::sky::{self, Sky};
+use gtk::{cairo, gdk, gio, glib, pango, prelude::*};
+use ksni::blocking::TrayMethods;
+
+pub type Handle = ksni::blocking::Handle<Tray>;
+const SIZE: i32 = 64;
+
+pub struct Tray {
+    title: String,
+    text: String,
+    icon: Vec<ksni::Icon>,
+}
+
+impl ksni::Tray for Tray {
+    fn id(&self) -> String {
+        "kiwi-weather".into()
+    }
+    fn title(&self) -> String {
+        crate::APP_NAME.into()
+    }
+    fn icon_name(&self) -> String {
+        if self.icon.is_empty() { crate::APP_ID.into() } else { String::new() }
+    }
+    fn icon_pixmap(&self) -> Vec<ksni::Icon> {
+        self.icon.clone()
+    }
+    fn tool_tip(&self) -> ksni::ToolTip {
+        ksni::ToolTip { title: self.title.clone(), description: self.text.clone(), ..Default::default() }
+    }
+    fn activate(&mut self, _x: i32, _y: i32) {
+        on_main(|app| app.activate());
+    }
+    fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
+        use ksni::menu::StandardItem;
+        vec![
+            StandardItem { label: "Open Kiwi Weather".into(), activate: Box::new(|_| on_main(|app| app.activate())), ..Default::default() }.into(),
+            ksni::MenuItem::Separator,
+            StandardItem { label: "Quit".into(), icon_name: "application-exit".into(), activate: Box::new(|_| on_main(|app| app.quit())), ..Default::default() }.into(),
+        ]
+    }
+}
+
+/// Tray callbacks run on ksni's thread; GTK is only touched from the main loop.
+fn on_main(f: fn(&gio::Application)) {
+    glib::MainContext::default().invoke(move || {
+        if let Some(app) = gio::Application::default() {
+            f(&app);
+        }
+    });
+}
+
+/// Whether a tray host is running on the session bus.
+pub fn host_available() -> bool {
+    gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
+        .and_then(|c| {
+            c.call_sync(
+                Some("org.freedesktop.DBus"),
+                "/org/freedesktop/DBus",
+                "org.freedesktop.DBus",
+                "NameHasOwner",
+                Some(&("org.kde.StatusNotifierWatcher",).to_variant()),
+                Some(glib::VariantTy::new("(b)").unwrap()),
+                gio::DBusCallFlags::NONE,
+                1000,
+                gio::Cancellable::NONE,
+            )
+        })
+        .ok()
+        .and_then(|v| v.child_value(0).get::<bool>())
+        .unwrap_or(false)
+}
+
+/// With `wait`, a missing tray host isn't an error: the icon appears once one starts, as at
+/// login or while GNOME Shell restarts its extensions.
+pub fn start(wait: bool) -> Result<Handle, String> {
+    Tray { title: crate::APP_NAME.into(), text: String::new(), icon: vec![] }
+        .assume_sni_available(wait)
+        .spawn()
+        .map_err(|e| e.to_string())
+}
+
+/// Show the current weather of `place`.
+pub fn set(handle: &Handle, place: &str, f: &Forecast) {
+    let c = &f.current;
+    let icon = pixmap(Sky::from_wmo(c.weather_code).icon(c.is_day == 1), &sky::deg(c.temperature_2m));
+    let title = format!("{place}  {}", sky::deg(c.temperature_2m));
+    let text = format!(
+        "{}, H:{} L:{}",
+        sky::description(c.weather_code),
+        sky::deg(f.daily.temperature_2m_max[0]),
+        sky::deg(f.daily.temperature_2m_min[0])
+    );
+    handle.update(move |t| {
+        t.title = title;
+        t.text = text;
+        t.icon = icon;
+    });
+}
+
+/// The theme's symbolic weather icon, the family GNOME's own weather uses.
+pub fn symbolic(icon: &str) -> &'static str {
+    match icon {
+        "clear-day" => "weather-clear-symbolic",
+        "clear-night" => "weather-clear-night-symbolic",
+        "mostly-clear-day" | "partly-cloudy-day" => "weather-few-clouds-symbolic",
+        "mostly-clear-night" | "partly-cloudy-night" => "weather-few-clouds-night-symbolic",
+        "fog-day" | "fog-night" => "weather-fog-symbolic",
+        "drizzle" => "weather-showers-scattered-symbolic",
+        "rain" | "sleet" => "weather-showers-symbolic",
+        "snow" => "weather-snow-symbolic",
+        "thunderstorms-rain" | "thunderstorms-hail" => "weather-storm-symbolic",
+        _ => "weather-overcast-symbolic",
+    }
+}
+
+/// A plain white weather symbol with the temperature over its lower right corner. Tray hosts
+/// draw one square per item, so this is all a tray icon can be; on GNOME with the Kiwi extension
+/// the panel shows a proper icon-and-label button instead.
+fn pixmap(icon: &str, temp: &str) -> Vec<ksni::Icon> {
+    let display = gdk::Display::default().expect("display");
+    let glyph = gtk::IconTheme::for_display(&display).lookup_icon(
+        symbolic(icon),
+        &[],
+        SIZE,
+        1,
+        gtk::TextDirection::None,
+        gtk::IconLookupFlags::FORCE_SYMBOLIC,
+    );
+    let snapshot = gtk::Snapshot::new();
+    glyph.snapshot_symbolic(&snapshot, 40.0, 40.0, &[gdk::RGBA::WHITE]);
+    canvas(|cr| {
+        if let Some(node) = snapshot.to_node() {
+            cr.save().ok();
+            cr.translate(1.0, 1.0);
+            node.draw(cr);
+            cr.restore().ok();
+        }
+        let layout = pangocairo::functions::create_layout(cr);
+        // As large as fits: "-12°" needs a smaller size than "3°".
+        let mut font = pango::FontDescription::from_string("Sans Bold");
+        layout.set_text(temp);
+        let mut size = 36.0;
+        let ink = loop {
+            font.set_absolute_size(size * pango::SCALE as f64);
+            layout.set_font_description(Some(&font));
+            let (ink, _) = layout.pixel_extents();
+            if ink.width() <= SIZE - 4 || size <= 20.0 {
+                break ink;
+            }
+            size -= 2.0;
+        };
+        cr.move_to((SIZE - ink.width() - ink.x() - 1) as f64, (SIZE - ink.height() - ink.y() - 1) as f64);
+        pangocairo::functions::layout_path(cr, &layout);
+        // A faint edge keeps it readable on light panels too.
+        cr.set_line_join(cairo::LineJoin::Round);
+        cr.set_line_width(3.0);
+        cr.set_source_rgba(0.0, 0.0, 0.0, 0.3);
+        cr.stroke_preserve().ok();
+        cr.set_source_rgb(1.0, 1.0, 1.0);
+        cr.fill().ok();
+    })
+}
+
+fn canvas(draw: impl FnOnce(&cairo::Context)) -> Vec<ksni::Icon> {
+    let mut out = cairo::ImageSurface::create(cairo::Format::ARgb32, SIZE, SIZE).expect("tray surface");
+    draw(&cairo::Context::new(&out).expect("cairo"));
+    out.flush();
+    let data = to_argb(&out.data().expect("tray pixels"));
+    vec![ksni::Icon { width: SIZE, height: SIZE, data }]
+}
+
+/// Cairo's premultiplied native-endian ARGB32 to the straight big-endian ARGB the tray protocol uses.
+fn to_argb(px: &[u8]) -> Vec<u8> {
+    px.chunks_exact(4)
+        .flat_map(|p| {
+            let v = u32::from_ne_bytes([p[0], p[1], p[2], p[3]]);
+            let a = v >> 24;
+            let c = |shift: u32| if a == 0 { 0 } else { (((v >> shift) & 255) * 255 + a / 2) / a } as u8;
+            [a as u8, c(16), c(8), c(0)]
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pixels_become_straight_big_endian_argb() {
+        // Half-transparent red, premultiplied.
+        assert_eq!(to_argb(&0x8080_0000u32.to_ne_bytes()), [0x80, 0xff, 0, 0]);
+        assert_eq!(to_argb(&0xff12_3456u32.to_ne_bytes()), [0xff, 0x12, 0x34, 0x56]);
+        assert_eq!(to_argb(&[0, 0, 0, 0]), [0, 0, 0, 0]);
+    }
+}

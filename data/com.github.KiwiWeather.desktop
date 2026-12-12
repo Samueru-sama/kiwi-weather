@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Kiwi Weather
+Comment=Forecasts with animated skies
+Exec=kiwi-weather
+Icon=com.github.KiwiWeather
+Terminal=false
+Type=Application
+Categories=Utility;GTK;
+Keywords=weather;forecast;temperature;rain;wind;
+StartupNotify=true

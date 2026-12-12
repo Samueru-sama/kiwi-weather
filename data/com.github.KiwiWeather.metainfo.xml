@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright 2026 Arnis Kemlers -->
+<component type="desktop-application">
+  <id>com.github.KiwiWeather</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Kiwi Weather</name>
+  <summary>Forecasts with animated skies</summary>
+  <description>
+    <p>
+      Kiwi Weather shows the weather for your cities in a compact dashboard over an animated sky
+      that matches the conditions: drifting clouds, rain, snow, fog, stars and lightning.
+    </p>
+    <p>Features:</p>
+    <ul>
+      <li>Hourly forecast with temperature, precipitation and wind views</li>
+      <li>10-day forecast with temperature ranges</li>
+      <li>Wind, UV index, sunrise and sunset, moon phase, precipitation, visibility, humidity and pressure</li>
+      <li>Details for every card, day by day, with charts</li>
+      <li>Ten-year averages for the date</li>
+      <li>Metric or imperial units, and your current location if you allow it</li>
+    </ul>
+    <p>Weather data comes from Open-Meteo.com.</p>
+  </description>
+  <developer id="com.github.kem-a">
+    <name>Arnis Kemlers</name>
+  </developer>
+  <launchable type="desktop-id">com.github.KiwiWeather.desktop</launchable>
+  <url type="homepage">https://github.com/kem-a/kiwiweather</url>
+  <url type="bugtracker">https://github.com/kem-a/kiwiweather/issues</url>
+  <url type="vcs-browser">https://github.com/kem-a/kiwiweather</url>
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/kem-a/kiwiweather/main/data/screenshots/main.png</image>
+      <caption>The forecast for a city</caption>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="1.0.0" date="2026-12-11">
+      <description>
+        <p>First release.</p>
+      </description>
+    </release>
+  </releases>
+  <content_rating type="oars-1.1"/>
+  <requires>
+    <display_length compare="ge">360</display_length>
+    <internet>always</internet>
+  </requires>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <provides>
+    <binary>kiwi-weather</binary>
+  </provides>
+  <branding>
+    <color type="primary" scheme_preference="light">#b5e07a</color>
+    <color type="primary" scheme_preference="dark">#3d6b1f</color>
+  </branding>
+</component>
