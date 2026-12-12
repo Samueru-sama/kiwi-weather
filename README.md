@@ -38,14 +38,6 @@ cd kiwiweather
 
 `scripts/make-appimage.sh` is the quick variant. It packages an existing `cargo build --release` and uses the GTK and libadwaita installed on the host.
 
-## Privacy
-
-Weather data comes from [Open-Meteo](https://open-meteo.com). No account or API key is needed. The only things that leave your machine are the coordinates of your cities and what you type into the city search.
-
-"Use My Location" is off by default. When you turn it on, it goes through the XDG Location portal, asks for city-level accuracy and rounds the position to about 1 km. There is no reverse geocoding.
-
-Cities and settings are stored in `~/.config/kiwi-weather/`, cached history in `~/.cache/kiwi-weather/`.
-
 ## Development
 
 ```sh
@@ -64,7 +56,3 @@ A few environment variables help when working on the UI:
 ## Credits
 
 Weather data by [Open-Meteo.com](https://open-meteo.com), licensed under CC BY 4.0. Weather icons from [Meteocons](https://github.com/basmilius/weather-icons) by Bas Milius, MIT licensed (see `assets/icons/LICENSE-meteocons`).
-
-## License
-
-GPL-3.0-or-later. See [LICENSE](LICENSE).
