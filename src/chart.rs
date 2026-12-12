@@ -26,8 +26,9 @@ pub struct Series {
 #[derive(Default)]
 pub struct Chart {
     pub series: Vec<Series>,
-    /// Horizontal axis as (from, to, labels); `None` is one day, 0–24 h, labelled every 6 hours.
-    pub x: Option<(f64, f64, Vec<(f64, String)>)>,
+    /// Horizontal axis as (from, to, labels, name of a position for the hover readout); `None`
+    /// is one day, 0–24 h, labelled every 6 hours.
+    pub x: Option<(f64, f64, Vec<(f64, String)>, fn(f64) -> String)>,
     /// A shaded range across the plot, such as the normal temperature range.
     pub band: Option<(f64, f64)>,
     pub y: (f64, f64),
@@ -109,8 +110,8 @@ fn draw(area: &gtk::DrawingArea, cr: &cairo::Context, c: &Chart, w: f64, h: f64,
     let top = if c.top.is_empty() { 8.0 } else { 18.0 };
     let (px, py, pw, ph) = (2.0, top, w - RIGHT - 2.0, h - top - BOTTOM - 2.0);
     let (y0, y1) = c.y;
-    let hourly = || (0.0, 24.0, [0.0, 6.0, 12.0, 18.0].iter().map(|h| (*h, format!("{:02}", *h as i64))).collect());
-    let (x0, x1, x_labels) = c.x.clone().unwrap_or_else(hourly);
+    let hourly = || (0.0, 24.0, [0.0, 6.0, 12.0, 18.0].iter().map(|h| (*h, format!("{:02}", *h as i64))).collect(), time_of_day as fn(f64) -> String);
+    let (x0, x1, x_labels, name) = c.x.clone().unwrap_or_else(hourly);
     let x = |v: f64| px + ((v - x0) / (x1 - x0)).clamp(0.0, 1.0) * pw;
     let y = |v: f64| py + (1.0 - ((v - y0) / (y1 - y0)).clamp(0.0, 1.0)) * ph;
 
@@ -190,17 +191,19 @@ fn draw(area: &gtk::DrawingArea, cr: &cairo::Context, c: &Chart, w: f64, h: f64,
     // A line at the pointer, with the first series' value in a pill by its dot.
     let (Some(mx), Some(format), Some(first)) = (pointer, c.hover, c.series.first()) else { return };
     let Some((at, v)) = pick(first, x0 + ((mx - px) / pw).clamp(0.0, 1.0) * (x1 - x0)) else { return };
+    // Bars stand in the middle of their hour.
+    let lx = x(if matches!(first.kind, Kind::Bars) { at + 0.5 } else { at });
     cr.set_source_rgba(1.0, 1.0, 1.0, 0.5);
     cr.set_line_width(1.0);
-    cr.move_to(x(at).round() + 0.5, py);
-    cr.line_to(x(at).round() + 0.5, py + ph);
+    cr.move_to(lx.round() + 0.5, py);
+    cr.line_to(lx.round() + 0.5, py + ph);
     let _ = cr.stroke();
     let Some(v) = v else { return };
-    dot(cr, x(at), y(v));
-    let label = format(v);
+    dot(cr, lx, y(v));
+    let label = format!("{} · {}", name(at), format(v));
     let (tw, th) = layout(area, &label, 9).pixel_size();
     let (bw, bh) = (tw as f64 + 12.0, th as f64 + 4.0);
-    let bx = (x(at) - bw / 2.0).clamp(0.0, (w - bw).max(0.0));
+    let bx = (lx - bw / 2.0).clamp(0.0, (w - bw).max(0.0));
     // Above the dot, or below it when there is no room.
     let by = if y(v) - 10.0 - bh >= 0.0 { y(v) - 10.0 - bh } else { y(v) + 10.0 };
     let r = bh / 2.0;
@@ -222,13 +225,19 @@ fn dot(cr: &cairo::Context, x: f64, y: f64) {
     let _ = cr.stroke();
 }
 
-/// Where the hover line goes for `hour`, and the value there: bars snap to the bar under
-/// the pointer, lines interpolate within their first and last points.
+/// "08:42" for an hour of the day.
+fn time_of_day(hour: f64) -> String {
+    let m = (hour * 60.0).round() as i64;
+    format!("{:02}:{:02}", m / 60, m % 60)
+}
+
+/// The position and value under the pointer at `hour`: bars snap to the point of the bar
+/// under the pointer, lines interpolate within their first and last points.
 fn pick(s: &Series, hour: f64) -> Option<(f64, Option<f64>)> {
     match s.kind {
         Kind::Bars => {
             let p = s.points.iter().rev().find(|p| p.0 <= hour).or(s.points.first())?;
-            Some((p.0 + 0.5, p.1))
+            Some((p.0, p.1))
         }
         Kind::Line | Kind::Area => {
             let hour = hour.clamp(s.points.first()?.0, s.points.last()?.0);
@@ -349,10 +358,12 @@ mod tests {
         assert_eq!(pick(&line, 2.0), Some((2.0, None)));
         assert_eq!(pick(&line, 9.0), Some((2.5, None)));
         let bars = Series { points: vec![(0.0, Some(1.0)), (1.0, Some(5.0))], kind: Kind::Bars, dashed: false, color: (1.0, 1.0, 1.0) };
-        assert_eq!(pick(&bars, 1.7), Some((1.5, Some(5.0))));
-        assert_eq!(pick(&bars, 0.2), Some((0.5, Some(1.0))));
-        assert_eq!(pick(&bars, 24.0), Some((1.5, Some(5.0))));
+        assert_eq!(pick(&bars, 1.7), Some((1.0, Some(5.0))));
+        assert_eq!(pick(&bars, 0.2), Some((0.0, Some(1.0))));
+        assert_eq!(pick(&bars, 24.0), Some((1.0, Some(5.0))));
         let empty = Series { points: vec![], kind: Kind::Area, dashed: false, color: (1.0, 1.0, 1.0) };
         assert_eq!(pick(&empty, 1.0), None);
+        assert_eq!(time_of_day(8.7), "08:42");
+        assert_eq!(time_of_day(13.0), "13:00");
     }
 }

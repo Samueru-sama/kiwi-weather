@@ -1046,9 +1046,9 @@ fn rows(items: &[(&str, String)]) -> gtk::Box {
     b
 }
 
-/// Twelve months on a chart's horizontal axis, labelled by initial.
-fn month_axis() -> (f64, f64, Vec<(f64, String)>) {
-    (0.0, 12.0, MONTHS.iter().enumerate().map(|(i, m)| (i as f64, m[..1].to_string())).collect())
+/// Twelve months on a chart's horizontal axis, labelled by initial and named in full on hover.
+fn month_axis() -> (f64, f64, Vec<(f64, String)>, fn(f64) -> String) {
+    (0.0, 12.0, MONTHS.iter().enumerate().map(|(i, m)| (i as f64, m[..1].to_string())).collect(), |m| MONTHS[(m as usize).min(11)].to_string())
 }
 
 /// "08:01" for minutes after local midnight.
