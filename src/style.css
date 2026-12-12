@@ -88,10 +88,14 @@ button.day.today.selected { background: #5AC8FA; color: white; }
 .detail-text { font-size: 13px; font-weight: 500; opacity: 0.9; }
 .glass:focus-visible { outline: 2px solid alpha(white, 0.7); outline-offset: -2px; }
 
-/* Popover animation: the frame scales in on open, and new content fades in. */
+/* Popover animation: the frame scales in on open and out on close, and new content fades in. */
 @keyframes detail-pop { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
 @keyframes detail-fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 popover.detail.opening > contents { animation: detail-pop 200ms cubic-bezier(0.2, 0.9, 0.3, 1); }
+@keyframes detail-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes detail-shrink { from { transform: none; } to { transform: scale(0.94); } }
+popover.detail.closing { animation: detail-out 150ms ease-in forwards; }
+popover.detail.closing > contents { animation: detail-shrink 150ms ease-in forwards; }
 .detail-body { animation: detail-fade 240ms ease-out; }
 .cal-day { font-size: 12px; font-weight: 600; }
 .cal-day.today { color: #5AC8FA; }

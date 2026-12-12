@@ -13,13 +13,18 @@ use crate::{gauges, icons, units};
 use crate::view::{label, vbox};
 use adw::prelude::*;
 use gtk::{gdk, glib, pango};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::time::Duration;
 
 pub struct Details {
     popover: gtk::Popover,
     parent: gtk::Widget,
     state: RefCell<Option<State>>,
+    /// Bumped on every open and close, so a stale pending close does nothing.
+    generation: Cell<u32>,
+    /// Window-wide dismissal is set up on the first open, once the window exists.
+    hooked: Cell<bool>,
 }
 
 #[derive(Clone)]
@@ -44,16 +49,102 @@ impl State {
 
 impl Details {
     pub fn new(parent: &impl IsA<gtk::Widget>) -> Rc<Details> {
-        let popover = gtk::Popover::builder().position(gtk::PositionType::Right).build();
+        // Autohide would hide the popover before any close animation could run, so `hook`
+        // dismisses it instead.
+        let popover = gtk::Popover::builder().position(gtk::PositionType::Right).autohide(false).build();
         popover.add_css_class("detail");
         // The "opening" class runs the scale-in animation; removing it on close lets it run again.
-        popover.connect_closed(|p| p.remove_css_class("opening"));
+        popover.connect_closed(|p| {
+            p.remove_css_class("opening");
+            p.remove_css_class("closing");
+        });
+        // Without autohide's grab, scrolls over the popover would reach the view behind it.
+        let scroll = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::BOTH_AXES);
+        scroll.connect_scroll(|_, _, _| glib::Propagation::Stop);
+        popover.add_controller(scroll);
         popover.set_parent(parent);
-        Rc::new(Details { popover, parent: parent.clone().upcast(), state: RefCell::default() })
+        Rc::new(Details {
+            popover,
+            parent: parent.clone().upcast(),
+            state: RefCell::default(),
+            generation: Cell::new(0),
+            hooked: Cell::new(false),
+        })
     }
 
-    pub fn close(&self) {
-        self.popover.popdown();
+    /// Play the closing animation, then hide the popover.
+    pub fn close(self: &Rc<Self>) {
+        if !self.showing() {
+            return;
+        }
+        let generation = self.generation.get() + 1;
+        self.generation.set(generation);
+        if !gtk::Settings::default().is_some_and(|s| s.is_gtk_enable_animations()) {
+            self.popover.popdown();
+            return;
+        }
+        self.popover.add_css_class("closing");
+        let me = Rc::downgrade(self);
+        glib::timeout_add_local_once(Duration::from_millis(150), move || {
+            if let Some(me) = me.upgrade() && me.generation.get() == generation {
+                me.popover.popdown();
+            }
+        });
+    }
+
+    /// Open and not already closing.
+    fn showing(&self) -> bool {
+        self.popover.is_visible() && !self.popover.has_css_class("closing")
+    }
+
+    /// As autohide did: close on Escape, on a click outside and when the window loses focus,
+    /// and block scrolling outside.
+    fn hook(self: &Rc<Self>) {
+        let Some(win) = self.parent.root().and_downcast::<gtk::Window>() else { return };
+        if self.hooked.replace(true) {
+            return;
+        }
+        // Events inside the popover also pass through the window on their way up.
+        let outside = |me: &Details, ctrl: &gtk::EventController| {
+            me.showing() && ctrl.current_event().and_then(|e| e.surface()) != me.popover.surface()
+        };
+        let click = gtk::GestureClick::builder().button(0).propagation_phase(gtk::PropagationPhase::Capture).build();
+        let me = Rc::downgrade(self);
+        click.connect_pressed(move |g, _, _, _| {
+            if let Some(me) = me.upgrade() && outside(&me, g.upcast_ref()) {
+                me.close();
+                g.set_state(gtk::EventSequenceState::Claimed);
+            }
+        });
+        win.add_controller(click);
+
+        let scroll = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::BOTH_AXES);
+        scroll.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let me = Rc::downgrade(self);
+        scroll.connect_scroll(move |c, _, _| match me.upgrade() {
+            Some(me) if outside(&me, c.upcast_ref()) => glib::Propagation::Stop,
+            _ => glib::Propagation::Proceed,
+        });
+        win.add_controller(scroll);
+
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let me = Rc::downgrade(self);
+        keys.connect_key_pressed(move |_, key, _, _| match me.upgrade() {
+            Some(me) if key == gdk::Key::Escape && me.showing() => {
+                me.close();
+                glib::Propagation::Stop
+            }
+            _ => glib::Propagation::Proceed,
+        });
+        win.add_controller(keys);
+
+        let me = Rc::downgrade(self);
+        win.connect_is_active_notify(move |w| {
+            if let Some(me) = me.upgrade() && !w.is_active() {
+                me.close();
+            }
+        });
     }
 
     /// Open the popover for `metric` when the card is clicked or activated with Enter.
@@ -121,8 +212,14 @@ impl Details {
         self.popover.set_pointing_to(Some(&rect));
         *self.state.borrow_mut() = Some(state);
         self.render();
+        // Cancel a close still animating.
+        self.generation.set(self.generation.get() + 1);
+        self.popover.remove_css_class("closing");
         self.popover.add_css_class("opening");
         self.popover.popup();
+        // Autohide moved focus into the popover; keep that for keyboard users.
+        self.popover.child_focus(gtk::DirectionType::TabForward);
+        self.hook();
     }
 
     fn update(self: &Rc<Self>, change: impl FnOnce(&mut State)) {
@@ -227,6 +324,7 @@ impl Details {
             ticks: ticks_every(y, step, "°"),
             band: Some((y.0, 0.0)),
             now: now_hour(f, &today),
+            hover: Some(degrees),
             height: 150,
             ..Default::default()
         }));
@@ -261,6 +359,7 @@ impl Details {
             x: Some(month_axis()),
             y: (0.0, 24.0),
             ticks: ticks_every((0.0, 24.0), 6.0, "h"),
+            hover: Some(|v| duration(v * 60.0)),
             height: 120,
             ..Default::default()
         }));
@@ -424,6 +523,7 @@ impl Details {
                 ticks,
                 band: Some((low, high_range)),
                 now: now_hour(f, days::today(f)),
+                hover: Some(degrees),
                 height: 150,
                 ..Default::default()
             }));
@@ -462,6 +562,7 @@ impl Details {
                 x: Some(month_axis()),
                 y,
                 ticks: unit_on_zero(ticks_every(y, step, ""), if units::imperial() { " in" } else { " mm" }),
+                hover: Some(precip_amount),
                 height: 140,
                 ..Default::default()
             }));
@@ -557,6 +658,7 @@ impl Details {
                     x: None,
                     band: None,
                     gradient: None,
+                    hover: Some(degrees),
                     height: 150,
                 });
                 let toggle = adw::ToggleGroup::new();
@@ -601,6 +703,7 @@ impl Details {
                     x: None,
                     band: None,
                     gradient: None,
+                    hover: Some(|v| format!("{} {}", v.round() as i64, units::speed_unit())),
                     height: 170,
                 })
                 .upcast(), legend(&[("Wind", false), ("Gusts", true)]).upcast()]
@@ -620,6 +723,7 @@ impl Details {
                     x: None,
                     band: None,
                     gradient: Some(vec![(0.0, GREEN), (3.0, (0.97, 0.82, 0.27)), (6.0, (0.95, 0.6, 0.22)), (8.0, (0.91, 0.27, 0.24)), (11.0, (0.61, 0.35, 0.82))]),
+                    hover: Some(|v| format!("{}", v.round() as i64)),
                     height: 170,
                 })
                 .upcast()]
@@ -639,6 +743,7 @@ impl Details {
                     x: None,
                     band: None,
                     gradient: None,
+                    hover: Some(precip_amount),
                     height: 120,
                 })
                 .upcast()];
@@ -663,6 +768,7 @@ impl Details {
                     x: None,
                     band: None,
                     gradient: None,
+                    hover: Some(|v| if v >= 10.0 { format!("{} {}", v.round() as i64, units::distance_unit()) } else { format!("{v:.1} {}", units::distance_unit()) }),
                     height: 170,
                 })
                 .upcast()]
@@ -686,6 +792,7 @@ impl Details {
                     x: None,
                     band: None,
                     gradient: Some(vec![(0.0, (0.3, 0.8, 0.6)), (50.0, (0.35, 0.6, 1.0)), (100.0, (0.65, 0.45, 1.0))]),
+                    hover: Some(percent),
                     height: 170,
                 })
                 .upcast()]
@@ -722,6 +829,7 @@ impl Details {
                     x: None,
                     band: None,
                     gradient: None,
+                    hover: Some(|v| if units::imperial() { format!("{v:.2} inHg") } else { format!("{} hPa", v.round() as i64) }),
                     height: 170,
                 })
                 .upcast()]
@@ -814,6 +922,19 @@ fn conv(points: Vec<(f64, Option<f64>)>, f: fn(f64) -> f64) -> Vec<(f64, Option<
     points.into_iter().map(|(h, v)| (h, v.map(f))).collect()
 }
 
+/// Hover readouts; chart values are already in display units.
+fn degrees(v: f64) -> String {
+    format!("{}°", v.round() as i64)
+}
+
+fn percent(v: f64) -> String {
+    format!("{}%", v.round() as i64)
+}
+
+fn precip_amount(v: f64) -> String {
+    if units::imperial() { format!("{v:.2} in") } else { format!("{v:.1} mm") }
+}
+
 /// macOS shows the unit only on the zero label.
 fn unit_on_zero(mut ticks: Vec<(f64, String)>, unit: &str) -> Vec<(f64, String)> {
     if let Some(first) = ticks.first_mut() {
@@ -871,6 +992,7 @@ fn chance(f: &Forecast, date: &str, now: Option<f64>) -> Vec<gtk::Widget> {
         x: None,
         band: None,
         gradient: None,
+        hover: Some(percent),
         height: 110,
     });
     vec![head.upcast(), line.upcast(), c.upcast()]
