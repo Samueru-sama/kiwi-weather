@@ -4,6 +4,7 @@
 use adw::prelude::*;
 use gtk::{cairo, glib, pango};
 use std::cell::Cell;
+use std::f64::consts::FRAC_PI_2;
 use std::rc::Rc;
 
 pub type Rgb = (f64, f64, f64);
@@ -42,6 +43,8 @@ pub struct Chart {
     pub now: Option<f64>,
     /// Colour by value for the first series, as (value, colour) stops.
     pub gradient: Option<Vec<(f64, Rgb)>>,
+    /// Formats the first series' value shown under the pointer; `None` turns hovering off.
+    pub hover: Option<fn(f64) -> String>,
     pub height: i32,
 }
 
@@ -51,8 +54,21 @@ const BOTTOM: f64 = 14.0;
 pub fn chart(c: Chart) -> gtk::DrawingArea {
     let area = gtk::DrawingArea::builder().hexpand(true).content_height(c.height).build();
     let progress = Rc::new(Cell::new(0.0));
-    let p = progress.clone();
-    area.set_draw_func(move |area, cr, w, h| draw(area, cr, &c, w as f64, h as f64, p.get()));
+    let pointer = Rc::new(Cell::new(None));
+    let (p, at) = (progress.clone(), pointer.clone());
+    area.set_draw_func(move |area, cr, w, h| draw(area, cr, &c, w as f64, h as f64, p.get(), at.get()));
+    let motion = gtk::EventControllerMotion::new();
+    let track = glib::clone!(#[weak] area, #[strong] pointer, move |_: &gtk::EventControllerMotion, x: f64, _: f64| {
+        pointer.set(Some(x));
+        area.queue_draw();
+    });
+    motion.connect_enter(track.clone());
+    motion.connect_motion(track);
+    motion.connect_leave(glib::clone!(#[weak] area, move |_| {
+        pointer.set(None);
+        area.queue_draw();
+    }));
+    area.add_controller(motion);
     // Lines draw in from the left when the chart appears. With animations turned off,
     // or if the widget is unmapped, libadwaita jumps straight to the end value.
     let target = adw::CallbackAnimationTarget::new(glib::clone!(#[weak] area, move |v| {
@@ -71,19 +87,24 @@ pub fn chart(c: Chart) -> gtk::DrawingArea {
     area
 }
 
-fn text(area: &gtk::DrawingArea, cr: &cairo::Context, s: &str, size: i32, x: f64, y: f64, align: f64, alpha: f64) {
+fn layout(area: &gtk::DrawingArea, s: &str, size: i32) -> pango::Layout {
     let layout = area.create_pango_layout(Some(s));
     let mut font = area.pango_context().font_description().unwrap_or_default();
     font.set_size(size * pango::SCALE);
     font.set_weight(pango::Weight::Semibold);
     layout.set_font_description(Some(&font));
+    layout
+}
+
+fn text(area: &gtk::DrawingArea, cr: &cairo::Context, s: &str, size: i32, x: f64, y: f64, align: f64, alpha: f64) {
+    let layout = layout(area, s, size);
     let (tw, th) = layout.pixel_size();
     cr.set_source_rgba(1.0, 1.0, 1.0, alpha);
     cr.move_to(x - tw as f64 * align, y - th as f64 / 2.0);
     pangocairo::functions::show_layout(cr, &layout);
 }
 
-fn draw(area: &gtk::DrawingArea, cr: &cairo::Context, c: &Chart, w: f64, h: f64, progress: f64) {
+fn draw(area: &gtk::DrawingArea, cr: &cairo::Context, c: &Chart, w: f64, h: f64, progress: f64, pointer: Option<f64>) {
     // Room above the plot for the top row, or at least for the highest axis label.
     let top = if c.top.is_empty() { 8.0 } else { 18.0 };
     let (px, py, pw, ph) = (2.0, top, w - RIGHT - 2.0, h - top - BOTTOM - 2.0);
@@ -162,12 +183,56 @@ fn draw(area: &gtk::DrawingArea, cr: &cairo::Context, c: &Chart, w: f64, h: f64,
         cr.line_to(x(now).round() + 0.5, py + ph);
         let _ = cr.stroke();
         if let Some(v) = value_at(&first.points, now) {
-            cr.arc(x(now), y(v), 4.0, 0.0, std::f64::consts::TAU);
-            cr.set_source_rgb(1.0, 1.0, 1.0);
-            let _ = cr.fill_preserve();
-            cr.set_source_rgba(0.0, 0.0, 0.0, 0.4);
-            cr.set_line_width(1.5);
-            let _ = cr.stroke();
+            dot(cr, x(now), y(v));
+        }
+    }
+
+    // A line at the pointer, with the first series' value in a pill by its dot.
+    let (Some(mx), Some(format), Some(first)) = (pointer, c.hover, c.series.first()) else { return };
+    let Some((at, v)) = pick(first, x0 + ((mx - px) / pw).clamp(0.0, 1.0) * (x1 - x0)) else { return };
+    cr.set_source_rgba(1.0, 1.0, 1.0, 0.5);
+    cr.set_line_width(1.0);
+    cr.move_to(x(at).round() + 0.5, py);
+    cr.line_to(x(at).round() + 0.5, py + ph);
+    let _ = cr.stroke();
+    let Some(v) = v else { return };
+    dot(cr, x(at), y(v));
+    let label = format(v);
+    let (tw, th) = layout(area, &label, 9).pixel_size();
+    let (bw, bh) = (tw as f64 + 12.0, th as f64 + 4.0);
+    let bx = (x(at) - bw / 2.0).clamp(0.0, (w - bw).max(0.0));
+    // Above the dot, or below it when there is no room.
+    let by = if y(v) - 10.0 - bh >= 0.0 { y(v) - 10.0 - bh } else { y(v) + 10.0 };
+    let r = bh / 2.0;
+    cr.new_sub_path();
+    cr.arc(bx + bw - r, by + r, r, -FRAC_PI_2, FRAC_PI_2);
+    cr.arc(bx + r, by + r, r, FRAC_PI_2, 3.0 * FRAC_PI_2);
+    cr.close_path();
+    cr.set_source_rgba(0.0, 0.0, 0.0, 0.6);
+    let _ = cr.fill();
+    text(area, cr, &label, 9, bx + bw / 2.0, by + bh / 2.0, 0.5, 1.0);
+}
+
+fn dot(cr: &cairo::Context, x: f64, y: f64) {
+    cr.arc(x, y, 4.0, 0.0, std::f64::consts::TAU);
+    cr.set_source_rgb(1.0, 1.0, 1.0);
+    let _ = cr.fill_preserve();
+    cr.set_source_rgba(0.0, 0.0, 0.0, 0.4);
+    cr.set_line_width(1.5);
+    let _ = cr.stroke();
+}
+
+/// Where the hover line goes for `hour`, and the value there: bars snap to the bar under
+/// the pointer, lines interpolate within their first and last points.
+fn pick(s: &Series, hour: f64) -> Option<(f64, Option<f64>)> {
+    match s.kind {
+        Kind::Bars => {
+            let p = s.points.iter().rev().find(|p| p.0 <= hour).or(s.points.first())?;
+            Some((p.0 + 0.5, p.1))
+        }
+        Kind::Line | Kind::Area => {
+            let hour = hour.clamp(s.points.first()?.0, s.points.last()?.0);
+            Some((hour, value_at(&s.points, hour)))
         }
     }
 }
@@ -274,5 +339,20 @@ mod tests {
         assert_eq!(value_at(&p, 0.5), Some(2.0));
         assert_eq!(value_at(&p, 2.5), None);
         assert_eq!(value_at(&p, 3.0), Some(5.0));
+    }
+
+    #[test]
+    fn hover_pick() {
+        let line = Series { points: vec![(0.5, Some(2.0)), (1.5, Some(4.0)), (2.5, None)], kind: Kind::Line, dashed: false, color: (1.0, 1.0, 1.0) };
+        assert_eq!(pick(&line, 1.0), Some((1.0, Some(3.0))));
+        assert_eq!(pick(&line, 0.0), Some((0.5, Some(2.0))));
+        assert_eq!(pick(&line, 2.0), Some((2.0, None)));
+        assert_eq!(pick(&line, 9.0), Some((2.5, None)));
+        let bars = Series { points: vec![(0.0, Some(1.0)), (1.0, Some(5.0))], kind: Kind::Bars, dashed: false, color: (1.0, 1.0, 1.0) };
+        assert_eq!(pick(&bars, 1.7), Some((1.5, Some(5.0))));
+        assert_eq!(pick(&bars, 0.2), Some((0.5, Some(1.0))));
+        assert_eq!(pick(&bars, 24.0), Some((1.5, Some(5.0))));
+        let empty = Series { points: vec![], kind: Kind::Area, dashed: false, color: (1.0, 1.0, 1.0) };
+        assert_eq!(pick(&empty, 1.0), None);
     }
 }
