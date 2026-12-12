@@ -4,18 +4,6 @@ A weather app for the Linux desktop, written in Rust with GTK 4 and libadwaita. 
 
 ![Kiwi Weather showing the forecast for Riga](data/screenshots/main.png)
 
-## What it does
-
-Each saved city gets an hourly forecast (temperature, precipitation or wind), a 10-day forecast, and cards for wind, UV index, sunrise and sunset, moon phase, precipitation, visibility, humidity, pressure and feels-like temperature.
-
-Click a card for more. Most cards open a day-by-day view with an hourly chart, a short summary and a comparison with the day before. Sunrise shows the sun's path and how daylight changes over the year. Moon has a monthly phase calendar.
-
-The Averages card compares today with the same dates over the last ten years, using Open-Meteo's historical archive. That history is downloaded once per city and cached.
-
-The background is drawn in code: clouds, rain, snow, hail, fog, stars and lightning. Lightning is a soft flash, never a strobe. If animations are turned off in your system settings, the sky stays still.
-
-Also: metric or imperial units, optional current location, running in the background and starting on login.
-
 ## Top bar and date menu
 
 On KDE Plasma, "Show in Top Bar" puts the current conditions and temperature in the system tray.
