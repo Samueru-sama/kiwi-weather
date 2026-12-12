@@ -12,9 +12,23 @@ GNOME has no tray of its own. With the [Kiwi](https://extensions.gnome.org/exten
 
 Both options are in Preferences. While the top bar icon is on, closing the window keeps the app running.
 
-## Building and installing
+## Installing
 
-There are no prebuilt packages yet, so build it yourself. You need Rust 1.92 or newer, plus GTK 4.14+ and libadwaita 1.7+ with their development files:
+Kiwi Weather ships as an AppImage. There are no prebuilt ones yet, so build it yourself:
+
+```sh
+git clone https://github.com/kem-a/kiwiweather.git
+cd kiwiweather
+./scripts/make-anyimage.sh
+```
+
+This builds a portable AppImage that should run on most distributions. The build runs inside an Arch Linux container, so all you need is podman, unless you are on Arch already. The result ends up in `build-anyimage/dist/`. Put it anywhere and run it.
+
+`scripts/make-appimage.sh` is the quick variant. It packages an existing `cargo build --release` and uses the GTK and libadwaita installed on the host.
+
+## Development
+
+You need Rust 1.92 or newer, plus GTK 4.14+ and libadwaita 1.7+ with their development files:
 
 ```sh
 sudo dnf install gtk4-devel libadwaita-devel        # Fedora
@@ -22,23 +36,7 @@ sudo apt install libgtk-4-dev libadwaita-1-dev      # Debian, Ubuntu
 sudo pacman -S gtk4 libadwaita                      # Arch
 ```
 
-Then:
-
-```sh
-git clone https://github.com/kem-a/kiwiweather.git
-cd kiwiweather
-./install.sh
-```
-
-`install.sh` builds a release binary and installs it, with the desktop file, metainfo and icons, under `~/.local`. Set `PREFIX` to install somewhere else.
-
-### AppImage
-
-`scripts/make-anyimage.sh` builds a portable AppImage that should run on most distributions. It does the build inside an Arch Linux container, so it needs podman unless you are on Arch already. The result ends up in `build-anyimage/dist/`.
-
-`scripts/make-appimage.sh` is the quick variant. It packages an existing `cargo build --release` and uses the GTK and libadwaita installed on the host.
-
-## Development
+Then run it straight from the source tree:
 
 ```sh
 cargo run
