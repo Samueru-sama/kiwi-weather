@@ -170,7 +170,8 @@ impl Ui {
             .content(&toasts)
             .build();
         window.add_css_class("weather");
-        let collapse = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 640sp").unwrap());
+        // Hide the sidebar before the pane drops below the wide grid: 900sp pane + 1/4 sidebar = 1200sp.
+        let collapse = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 1200sp").unwrap());
         collapse.add_setter(&split, "collapsed", Some(&true.to_value()));
         collapse.add_setter(&split, "show-sidebar", Some(&false.to_value()));
         window.add_breakpoint(collapse);
