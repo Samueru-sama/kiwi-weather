@@ -1,4 +1,13 @@
-# Kiwi Weather
+# <img width="48" height="48" alt="Kiwi Weather" src="data/icons/hicolor/scalable/apps/com.github.KiwiWeather.svg" /> Kiwi Weather
+
+<!-- Core project info -->
+[![Download](https://img.shields.io/badge/Download-latest-blue)](https://github.com/kem-a/kiwi-weather/releases/latest)
+[![Release](https://img.shields.io/github/v/release/kem-a/kiwi-weather?semver)](https://github.com/kem-a/kiwi-weather/releases/latest)
+[![License](https://img.shields.io/github/license/kem-a/kiwi-weather)](https://github.com/kem-a/kiwi-weather/blob/main/LICENSE)
+[![AnyLinux](https://img.shields.io/badge/AnyLinux-compatible-green?logo=linux&logoColor=white)](https://pkgforge-dev.github.io/Anylinux-AppImages/)
+![GTK 4](https://img.shields.io/badge/GTK-4-blue?logo=gtk)
+![Rust](https://img.shields.io/badge/Rust-language-orange?logo=rust)
+[![Stars](https://img.shields.io/github/stars/kem-a/kiwi-weather?style=social)](https://github.com/kem-a/kiwi-weather/stargazers)
 
 A weather app for the Linux desktop, written in Rust with GTK 4 and libadwaita. The layout follows macOS Weather: a grid of cards over a sky that moves with the current conditions.
 
