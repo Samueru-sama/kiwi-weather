@@ -7,7 +7,7 @@ use gtk::glib;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-const WEBSITE: &str = "https://github.com/kem-a/kiwiweather";
+const WEBSITE: &str = "https://github.com/kem-a/kiwi-weather";
 /// The Kiwi GNOME Shell extension, which draws the top bar button and the date menu section.
 const KIWI_URL: &str = "https://extensions.gnome.org/extension/8276/kiwi-is-not-apple/";
 

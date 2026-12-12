@@ -114,7 +114,7 @@ export ARCH VERSION
 export APPDIR=./build-anyimage/AppDir
 export OUTPATH=./build-anyimage/dist
 export OUTNAME="KiwiWeather-${VERSION}-anylinux-${ARCH}.AppImage"
-export UPINFO="gh-releases-zsync|kem-a|kiwiweather|latest|*anylinux*${ARCH}.AppImage.zsync"
+export UPINFO="gh-releases-zsync|kem-a|kiwi-weather|latest|*anylinux*${ARCH}.AppImage.zsync"
 export ICON=/usr/share/icons/hicolor/scalable/apps/com.github.KiwiWeather.svg
 export DESKTOP=/usr/share/applications/com.github.KiwiWeather.desktop
 export ANYLINUX_LIB=1

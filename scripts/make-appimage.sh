@@ -92,7 +92,7 @@ fi
 echo "Creating AppImage..."
 
 # Releases ship only the AnyLinux build, so local builds update to it
-UPDATE_INFO="gh-releases-zsync|kem-a|kiwiweather|latest|*anylinux*${ARCH}.AppImage.zsync"
+UPDATE_INFO="gh-releases-zsync|kem-a|kiwi-weather|latest|*anylinux*${ARCH}.AppImage.zsync"
 echo "Update information: $UPDATE_INFO"
 
 # appimagetool also writes the .zsync file when update info is set

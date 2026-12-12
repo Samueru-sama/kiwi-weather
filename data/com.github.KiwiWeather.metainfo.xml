@@ -26,13 +26,25 @@
     <name>Arnis Kemlers</name>
   </developer>
   <launchable type="desktop-id">com.github.KiwiWeather.desktop</launchable>
-  <url type="homepage">https://github.com/kem-a/kiwiweather</url>
-  <url type="bugtracker">https://github.com/kem-a/kiwiweather/issues</url>
-  <url type="vcs-browser">https://github.com/kem-a/kiwiweather</url>
+  <url type="homepage">https://github.com/kem-a/kiwi-weather</url>
+  <url type="bugtracker">https://github.com/kem-a/kiwi-weather/issues</url>
+  <url type="vcs-browser">https://github.com/kem-a/kiwi-weather</url>
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/kem-a/kiwiweather/main/data/screenshots/main.png</image>
-      <caption>The forecast for a city</caption>
+      <image>https://raw.githubusercontent.com/kem-a/kiwi-weather/main/screenshots/1_Oslo_night.png</image>
+      <caption>A clear night in Oslo with the wind forecast</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/kem-a/kiwi-weather/main/screenshots/2_Paris_rain.png</image>
+      <caption>Light rain in Paris with the precipitation forecast</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/kem-a/kiwi-weather/main/screenshots/3_Florida_sun.png</image>
+      <caption>Sun and clouds in Florida, Uruguay</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/kem-a/kiwi-weather/main/screenshots/4_Cape_Town_cloudy.png</image>
+      <caption>A cloudy evening in Cape Town</caption>
     </screenshot>
   </screenshots>
   <releases>

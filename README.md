@@ -2,7 +2,7 @@
 
 A weather app for the Linux desktop, written in Rust with GTK 4 and libadwaita. The layout follows macOS Weather: a grid of cards over a sky that moves with the current conditions.
 
-![Kiwi Weather showing the forecast for Riga](data/screenshots/main.png)
+![Kiwi Weather showing a sunny day in Florida, Uruguay](screenshots/3_Florida_sun.png)
 
 ## Top bar and date menu
 
@@ -17,8 +17,8 @@ Both options are in Preferences. While the top bar icon is on, closing the windo
 Kiwi Weather ships as an AppImage. There are no prebuilt ones yet, so build it yourself:
 
 ```sh
-git clone https://github.com/kem-a/kiwiweather.git
-cd kiwiweather
+git clone https://github.com/kem-a/kiwi-weather.git
+cd kiwi-weather
 ./scripts/make-anyimage.sh
 ```
 
