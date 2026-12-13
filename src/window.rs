@@ -122,6 +122,9 @@ impl Ui {
         let pane_header = adw::HeaderBar::builder().show_title(false).build();
         pane_header.pack_start(&toggle);
         let menu = gio::Menu::new();
+        let support_section = gio::Menu::new();
+        support_section.append(Some(&format!("_Support {APP_NAME}")), Some("app.support"));
+        menu.append_section(None, &support_section);
         let main_section = gio::Menu::new();
         main_section.append(Some("_Preferences"), Some("app.preferences"));
         main_section.append(Some(&format!("_About {APP_NAME}")), Some("app.about"));
@@ -443,6 +446,7 @@ impl Ui {
             app.set_accels_for_action(&format!("app.{name}"), accels);
         };
         action("preferences", &["<Ctrl>comma"], Box::new(|ui| ui.show_preferences()));
+        action("support", &[], Box::new(|ui| prefs::support().present(Some(&ui.window))));
         action("about", &[], Box::new(|ui| prefs::about().present(Some(&ui.window))));
         action("quit", &["<Ctrl>q"], Box::new(|ui| ui.window.application().unwrap().quit()));
     }

@@ -199,3 +199,74 @@ pub fn about() -> adw::AboutDialog {
     about.add_legal_section("Meteocons icons", Some("© 2020-present Bas Milius"), gtk::License::MitX11, None);
     about
 }
+
+/// Ways to support the app: a Buy Me a Coffee QR code and GitHub links, as in AppManager.
+pub fn support() -> adw::Dialog {
+    let link = |button: gtk::Button, tooltip: &str, uri: String| {
+        button.set_tooltip_text(Some(tooltip));
+        button.connect_clicked(move |b| {
+            let parent = b.root().and_downcast::<gtk::Window>();
+            gtk::UriLauncher::new(&uri).launch(parent.as_ref(), gtk::gio::Cancellable::NONE, |_| {});
+        });
+        button
+    };
+    let pill = |icon: &str, label: &str, tooltip: &str, uri: String| {
+        let content = adw::ButtonContent::builder().icon_name(icon).label(label).build();
+        let button = link(gtk::Button::builder().child(&content).build(), tooltip, uri);
+        button.add_css_class("pill");
+        button
+    };
+
+    let qr = link(
+        gtk::Button::builder()
+            .child(&gtk::Image::builder().icon_name("kiwi-weather-qrcode-symbolic").pixel_size(160).build())
+            .halign(gtk::Align::Center)
+            .build(),
+        "Buy Me a Coffee",
+        "https://buymeacoffee.com/arnisk".into(),
+    );
+    qr.add_css_class("flat");
+    let sponsor = pill(
+        "kiwi-weather-github-symbolic",
+        "Sponsor Me ♡",
+        "Become a Sponsor on GitHub",
+        "https://github.com/sponsors/kem-a".into(),
+    );
+    sponsor.add_css_class("suggested-action");
+    let buttons = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(12)
+        .homogeneous(true)
+        .halign(gtk::Align::Center)
+        .build();
+    buttons.append(&sponsor);
+    buttons.append(&pill("starred-symbolic", &format!("Star {APP_NAME}"), &format!("Star {APP_NAME} on GitHub"), WEBSITE.into()));
+    buttons.append(&pill(
+        "system-users-symbolic",
+        "Contributors",
+        "View Contributors on GitHub",
+        format!("{WEBSITE}/graphs/contributors"),
+    ));
+
+    let content = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(16)
+        .margin_top(24)
+        .margin_bottom(24)
+        .margin_start(24)
+        .margin_end(24)
+        .halign(gtk::Align::Center)
+        .valign(gtk::Align::Center)
+        .build();
+    content.append(&qr);
+    content.append(&buttons);
+    let toolbar = adw::ToolbarView::new();
+    toolbar.add_top_bar(&adw::HeaderBar::new());
+    toolbar.set_content(Some(&content));
+    adw::Dialog::builder()
+        .title(format!("Support {APP_NAME}"))
+        .content_width(360)
+        .content_height(480)
+        .child(&toolbar)
+        .build()
+}

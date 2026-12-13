@@ -105,6 +105,10 @@ install -Dm644 data/icons/hicolor/scalable/apps/com.github.KiwiWeather.svg \
     /usr/share/icons/hicolor/scalable/apps/com.github.KiwiWeather.svg
 install -Dm644 data/icons/hicolor/symbolic/apps/com.github.KiwiWeather-symbolic.svg \
     /usr/share/icons/hicolor/symbolic/apps/com.github.KiwiWeather-symbolic.svg
+for icon in kiwi-weather-qrcode-symbolic kiwi-weather-github-symbolic; do
+    install -Dm644 data/icons/hicolor/scalable/actions/$icon.svg \
+        /usr/share/icons/hicolor/scalable/actions/$icon.svg
+done
 
 # ── Get version ──────────────────────────────────────────────────────
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)

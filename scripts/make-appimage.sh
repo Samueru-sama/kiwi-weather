@@ -67,6 +67,10 @@ install -Dm644 "$PROJECT_DIR/data/icons/hicolor/scalable/apps/$APP_ID.svg" \
     "$APPDIR/usr/share/icons/hicolor/scalable/apps/$APP_ID.svg"
 install -Dm644 "$PROJECT_DIR/data/icons/hicolor/symbolic/apps/$APP_ID-symbolic.svg" \
     "$APPDIR/usr/share/icons/hicolor/symbolic/apps/$APP_ID-symbolic.svg"
+for icon in kiwi-weather-qrcode-symbolic kiwi-weather-github-symbolic; do
+    install -Dm644 "$PROJECT_DIR/data/icons/hicolor/scalable/actions/$icon.svg" \
+        "$APPDIR/usr/share/icons/hicolor/scalable/actions/$icon.svg"
+done
 
 # AppRun: expose the bundled icons to the icon theme. No LD_LIBRARY_PATH,
 # the host's GTK4/libadwaita are used.
