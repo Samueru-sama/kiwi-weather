@@ -49,8 +49,6 @@ pub struct Ui {
     tray: RefCell<Option<tray::Handle>>,
     /// The feed the Kiwi extension draws GNOME's top bar button and date menu section from.
     integration: Option<integration::Integration>,
-    /// GNOME Shell turning the Kiwi extension on or off, which moves the top bar between it and the tray.
-    kiwi_watch: RefCell<Option<gio::SignalSubscription>>,
 }
 
 impl Ui {
@@ -202,7 +200,6 @@ impl Ui {
             location: RefCell::default(),
             tray: RefCell::default(),
             integration: integration::export(app),
-            kiwi_watch: RefCell::default(),
             cards: RefCell::default(),
             forecasts: RefCell::default(),
             errors: RefCell::default(),
@@ -257,14 +254,22 @@ impl Ui {
         if ui.settings.borrow().location {
             ui.start_location();
         }
-        ui.sync_tray(false);
         if prefs::desktop() == prefs::Desktop::Gnome {
             let me = Rc::downgrade(&ui);
-            *ui.kiwi_watch.borrow_mut() = integration::watch_kiwi(move || {
+            integration::watch_kiwi(move || {
                 if let Some(ui) = me.upgrade() {
                     ui.sync_tray(false);
                 }
             });
+            // Give the Kiwi extension a moment to answer Ready, so the tray doesn't flash.
+            let me = Rc::downgrade(&ui);
+            glib::timeout_add_local_once(Duration::from_millis(500), move || {
+                if let Some(ui) = me.upgrade() {
+                    ui.sync_tray(false);
+                }
+            });
+        } else {
+            ui.sync_tray(false);
         }
         // Rewritten each start, so the entry follows an AppImage that moved.
         if ui.settings.borrow().autostart {

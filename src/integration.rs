@@ -8,50 +8,29 @@ use crate::sky::{self, Sky};
 use crate::units;
 use adw::prelude::*;
 use gtk::{gio, glib};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
 pub const IFACE: &str = "com.github.KiwiWeather.ShellIntegration";
-const XML: &str = r#"<node><interface name="com.github.KiwiWeather.ShellIntegration"><property name="Forecast" type="s" access="read"/></interface></node>"#;
+// Sandboxes hide GNOME Shell from the app, so the extension tells the app it is on
+// (SetExtensionActive), and Ready asks it to, for when the app starts after it.
+const XML: &str = r#"<node><interface name="com.github.KiwiWeather.ShellIntegration"><property name="Forecast" type="s" access="read"/><method name="SetExtensionActive"><arg name="active" type="b" direction="in"/></method><signal name="Ready"/></interface></node>"#;
 const HOURS: usize = 5;
-const KIWI_UUID: &str = "kiwi@kemma";
-/// GNOME Shell's `ExtensionState.ACTIVE`.
-const ACTIVE: f64 = 1.0;
 
-/// Whether GNOME Shell is running the Kiwi extension.
-pub fn kiwi_active() -> bool {
-    let Ok(conn) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) else {
-        return false;
-    };
-    conn.call_sync(
-        Some("org.gnome.Shell"),
-        "/org/gnome/Shell",
-        "org.gnome.Shell.Extensions",
-        "GetExtensionInfo",
-        Some(&(KIWI_UUID,).to_variant()),
-        Some(glib::VariantTy::new("(a{sv})").unwrap()),
-        gio::DBusCallFlags::NO_AUTO_START,
-        1000,
-        gio::Cancellable::NONE,
-    )
-    .ok()
-    .and_then(|v| glib::VariantDict::new(Some(&v.child_value(0))).lookup::<f64>("state").ok().flatten())
-        == Some(ACTIVE)
+thread_local! {
+    static KIWI: Cell<bool> = const { Cell::new(false) };
+    static KIWI_CHANGED: RefCell<Option<Box<dyn Fn()>>> = RefCell::new(None);
 }
 
-/// Call `changed` when GNOME Shell turns the Kiwi extension on or off.
-pub fn watch_kiwi(changed: impl Fn() + 'static) -> Option<gio::SignalSubscription> {
-    let conn = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).ok()?;
-    Some(conn.subscribe_to_signal(
-        Some("org.gnome.Shell"),
-        Some("org.gnome.Shell.Extensions"),
-        Some("ExtensionStateChanged"),
-        Some("/org/gnome/Shell"),
-        Some(KIWI_UUID),
-        gio::DBusSignalFlags::NONE,
-        move |_| changed(),
-    ))
+/// Whether the Kiwi extension said it is on.
+pub fn kiwi_active() -> bool {
+    KIWI.get()
+}
+
+/// Call `changed` when the Kiwi extension turns on or off.
+pub fn watch_kiwi(changed: impl Fn() + 'static) {
+    KIWI_CHANGED.set(Some(Box::new(changed)));
 }
 
 pub struct Integration {
@@ -69,9 +48,20 @@ pub fn export(app: &adw::Application) -> Option<Integration> {
     let reply = json.clone();
     conn.register_object(&path, &info)
         .property(move |_, _, _, _, _| reply.borrow().to_variant())
+        .method_call(|_, _, _, _, _, params, inv| {
+            if let Some((active,)) = params.get::<(bool,)>() {
+                if KIWI.replace(active) != active {
+                    KIWI_CHANGED.with_borrow(|f| f.as_ref().map(|f| f()));
+                }
+            }
+            inv.return_value(None);
+        })
         .build()
         .map_err(|e| eprintln!("date menu feed: {e}"))
         .ok()?;
+    if let Err(e) = conn.emit_signal(None, &path, IFACE, "Ready", None) {
+        eprintln!("date menu feed: {e}");
+    }
     Some(Integration { conn, path, json })
 }
 
