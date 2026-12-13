@@ -13,6 +13,7 @@ mod imp {
         pub sim: RefCell<Option<Sim>>,
         pub last_frame: Cell<i64>,
         pub last_draw: Cell<i64>,
+        pub tick: RefCell<Option<gtk::TickCallbackId>>,
     }
 
     #[glib::object_subclass]
@@ -48,25 +49,42 @@ impl SkyView {
             .property("vexpand", true)
             .property("overflow", gtk::Overflow::Hidden)
             .build();
-        // With animations turned off in system settings, the first frame stays as a still image.
-        // Tick callbacks stop on their own while the window is hidden.
-        if gtk::Settings::default().is_some_and(|s| s.is_gtk_enable_animations()) {
-            v.add_tick_callback(|v, clock| {
-                let imp = v.imp();
-                let now = clock.frame_time();
-                let last = imp.last_frame.replace(now);
-                let dt = if last == 0 { 0.0 } else { (now - last) as f32 / 1e6 };
-                if let Some(sim) = imp.sim.borrow_mut().as_mut() {
-                    sim.step(dt, v.width() as f32, v.height() as f32);
-                    if sim.is_busy() || now - imp.last_draw.get() >= CALM_FRAME_US {
-                        imp.last_draw.set(now);
-                        v.queue_draw();
-                    }
-                }
-                glib::ControlFlow::Continue
-            });
-        }
         v
+    }
+
+    /// Move the weather, or keep the current frame as a still image. Animations turned off in
+    /// system settings win. Tick callbacks stop on their own while the window is hidden.
+    pub fn set_animated(&self, on: bool) {
+        let on = on && gtk::Settings::default().is_some_and(|s| s.is_gtk_enable_animations());
+        let imp = self.imp();
+        let mut tick = imp.tick.borrow_mut();
+        if on == tick.is_some() {
+            return;
+        }
+        if let Some(id) = tick.take() {
+            id.remove();
+            // Back to the first frame, so no flash or meteor stays caught mid-way.
+            if let Some(sim) = imp.sim.borrow_mut().as_mut() {
+                *sim = Sim::new(sim.scene);
+            }
+            self.queue_draw();
+            return;
+        }
+        imp.last_frame.set(0);
+        *tick = Some(self.add_tick_callback(|v, clock| {
+            let imp = v.imp();
+            let now = clock.frame_time();
+            let last = imp.last_frame.replace(now);
+            let dt = if last == 0 { 0.0 } else { (now - last) as f32 / 1e6 };
+            if let Some(sim) = imp.sim.borrow_mut().as_mut() {
+                sim.step(dt, v.width() as f32, v.height() as f32);
+                if sim.is_busy() || now - imp.last_draw.get() >= CALM_FRAME_US {
+                    imp.last_draw.set(now);
+                    v.queue_draw();
+                }
+            }
+            glib::ControlFlow::Continue
+        }));
     }
 
     /// Show the effects for a condition, or none. An unchanged scene keeps animating where it is.

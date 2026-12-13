@@ -207,6 +207,7 @@ impl Ui {
             pending: Cell::new(0),
         });
         crate::units::set_imperial(ui.settings.borrow().imperial);
+        ui.sky.set_animated(ui.settings.borrow().animations);
         // The window owns the app state; every other handler holds it weakly.
         ui.window.connect_close_request(clone!(#[strong] ui, move |w| {
             // The top bar keeps showing the weather only while the app runs.
@@ -482,6 +483,9 @@ impl Ui {
             } else {
                 self.stop_location();
             }
+        }
+        if old.animations != new.animations {
+            self.sky.set_animated(new.animations);
         }
         if old.imperial != new.imperial {
             crate::units::set_imperial(new.imperial);

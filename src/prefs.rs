@@ -61,6 +61,19 @@ pub fn dialog(current: &Settings, changed: impl Fn(Settings) + 'static) -> adw::
     units.add(&row);
     page.add(&units);
 
+    let look = adw::PreferencesGroup::builder().title("Appearance").build();
+    let anim = adw::SwitchRow::builder()
+        .title("Weather Animations")
+        .subtitle("Moving rain, snow, clouds and stars behind the forecast")
+        .active(current.animations)
+        .build();
+    anim.connect_active_notify(glib::clone!(#[strong] update, move |r| {
+        let on = r.is_active();
+        update(&|s| s.animations = on);
+    }));
+    look.add(&anim);
+    page.add(&look);
+
     let location = adw::PreferencesGroup::builder().title("Location").build();
     let loc = adw::SwitchRow::builder()
         .title("Use My Location")
