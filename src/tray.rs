@@ -3,7 +3,8 @@
 
 use crate::api::Forecast;
 use crate::sky::{self, Sky};
-use gtk::{cairo, gdk, gio, glib, pango, prelude::*};
+use crate::units;
+use gtk::{cairo, gdk, gio, glib, prelude::*};
 use ksni::blocking::TrayMethods;
 
 pub type Handle = ksni::blocking::Handle<Tray>;
@@ -86,19 +87,33 @@ pub fn start(wait: bool) -> Result<Handle, String> {
 /// Show the current weather of `place`.
 pub fn set(handle: &Handle, place: &str, f: &Forecast) {
     let c = &f.current;
-    let icon = pixmap(Sky::from_wmo(c.weather_code).icon(c.is_day == 1), &sky::deg(c.temperature_2m));
-    let title = format!("{place}  {}", sky::deg(c.temperature_2m));
-    let text = format!(
-        "{}, H:{} L:{}",
-        sky::description(c.weather_code),
-        sky::deg(f.daily.temperature_2m_max[0]),
-        sky::deg(f.daily.temperature_2m_min[0])
-    );
+    let icon = pixmap(Sky::from_wmo(c.weather_code).icon(c.is_day == 1));
+    let (title, text) = tooltip(place, f);
     handle.update(move |t| {
         t.title = title;
         t.text = text;
         t.icon = icon;
     });
+}
+
+/// The place and temperature, then one detail per line.
+fn tooltip(place: &str, f: &Forecast) -> (String, String) {
+    let c = &f.current;
+    let title = format!("{place}  {}", sky::deg(c.temperature_2m));
+    let mut text = format!(
+        "{}\nFeels like {}\nH:{} L:{}\nWind {} {}\nHumidity {}%",
+        sky::description(c.weather_code),
+        sky::deg(c.apparent_temperature),
+        sky::deg(f.daily.temperature_2m_max[0]),
+        sky::deg(f.daily.temperature_2m_min[0]),
+        units::speed_text(c.wind_speed_10m),
+        sky::compass(c.wind_direction_10m),
+        c.relative_humidity_2m.round() as i64,
+    );
+    if let Some(p) = f.daily.precipitation_probability_max[0] {
+        text += &format!("\nPrecipitation chance {p}%");
+    }
+    (title, text)
 }
 
 /// The theme's symbolic weather icon, the family GNOME's own weather uses.
@@ -117,10 +132,9 @@ pub fn symbolic(icon: &str) -> &'static str {
     }
 }
 
-/// A plain white weather symbol with the temperature over its lower right corner. Tray hosts
-/// draw one square per item, so this is all a tray icon can be; on GNOME with the Kiwi extension
-/// the panel shows a proper icon-and-label button instead.
-fn pixmap(icon: &str, temp: &str) -> Vec<ksni::Icon> {
+/// A plain white weather symbol filling the square; the temperature is in the tooltip. On GNOME
+/// with the Kiwi extension the panel shows a proper icon-and-label button instead.
+fn pixmap(icon: &str) -> Vec<ksni::Icon> {
     let display = gdk::Display::default().expect("display");
     let glyph = gtk::IconTheme::for_display(&display).lookup_icon(
         symbolic(icon),
@@ -131,37 +145,11 @@ fn pixmap(icon: &str, temp: &str) -> Vec<ksni::Icon> {
         gtk::IconLookupFlags::FORCE_SYMBOLIC,
     );
     let snapshot = gtk::Snapshot::new();
-    glyph.snapshot_symbolic(&snapshot, 40.0, 40.0, &[gdk::RGBA::WHITE]);
+    glyph.snapshot_symbolic(&snapshot, SIZE as f64, SIZE as f64, &[gdk::RGBA::WHITE]);
     canvas(|cr| {
         if let Some(node) = snapshot.to_node() {
-            cr.save().ok();
-            cr.translate(1.0, 1.0);
             node.draw(cr);
-            cr.restore().ok();
         }
-        let layout = pangocairo::functions::create_layout(cr);
-        // As large as fits: "-12°" needs a smaller size than "3°".
-        let mut font = pango::FontDescription::from_string("Sans Bold");
-        layout.set_text(temp);
-        let mut size = 36.0;
-        let ink = loop {
-            font.set_absolute_size(size * pango::SCALE as f64);
-            layout.set_font_description(Some(&font));
-            let (ink, _) = layout.pixel_extents();
-            if ink.width() <= SIZE - 4 || size <= 20.0 {
-                break ink;
-            }
-            size -= 2.0;
-        };
-        cr.move_to((SIZE - ink.width() - ink.x() - 1) as f64, (SIZE - ink.height() - ink.y() - 1) as f64);
-        pangocairo::functions::layout_path(cr, &layout);
-        // A faint edge keeps it readable on light panels too.
-        cr.set_line_join(cairo::LineJoin::Round);
-        cr.set_line_width(3.0);
-        cr.set_source_rgba(0.0, 0.0, 0.0, 0.3);
-        cr.stroke_preserve().ok();
-        cr.set_source_rgb(1.0, 1.0, 1.0);
-        cr.fill().ok();
     })
 }
 
@@ -195,5 +183,18 @@ mod tests {
         assert_eq!(to_argb(&0x8080_0000u32.to_ne_bytes()), [0x80, 0xff, 0, 0]);
         assert_eq!(to_argb(&0xff12_3456u32.to_ne_bytes()), [0xff, 0x12, 0x34, 0x56]);
         assert_eq!(to_argb(&[0, 0, 0, 0]), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn tooltip_has_temperature_and_details() {
+        let f = Forecast::from_json(include_str!("../tests/fixtures/forecast.json")).unwrap();
+        let (title, text) = tooltip("Riga", &f);
+        assert!(title.starts_with("Riga  ") && title.ends_with('°'));
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines[0], sky::description(f.current.weather_code));
+        assert!(lines[1].starts_with("Feels like ") && lines[1].ends_with('°'));
+        assert!(lines[2].starts_with("H:"));
+        assert!(lines[3].starts_with("Wind ") && lines[3].contains("km/h"));
+        assert!(lines[4].starts_with("Humidity ") && lines[4].ends_with('%'));
     }
 }
