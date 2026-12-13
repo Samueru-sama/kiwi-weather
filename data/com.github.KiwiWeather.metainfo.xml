@@ -26,9 +26,21 @@
     <name>Arnis Kemlers</name>
   </developer>
   <launchable type="desktop-id">com.github.KiwiWeather.desktop</launchable>
+  <categories>
+    <category>Utility</category>
+  </categories>
+  <keywords>
+    <keyword>weather</keyword>
+    <keyword>forecast</keyword>
+    <keyword>temperature</keyword>
+    <keyword>rain</keyword>
+    <keyword>wind</keyword>
+  </keywords>
   <icon type="remote" width="256" height="256">https://raw.githubusercontent.com/kem-a/kiwi-weather/main/data/icons/hicolor/256x256/apps/com.github.KiwiWeather.png</icon>
   <url type="homepage">https://github.com/kem-a/kiwi-weather</url>
   <url type="bugtracker">https://github.com/kem-a/kiwi-weather/issues</url>
+  <url type="faq">https://github.com/kem-a/kiwi-weather/discussions/categories/q-a</url>
+  <url type="donation">https://github.com/sponsors/kem-a</url>
   <url type="vcs-browser">https://github.com/kem-a/kiwi-weather</url>
   <screenshots>
     <screenshot type="default">
