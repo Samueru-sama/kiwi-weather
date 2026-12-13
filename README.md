@@ -11,7 +11,7 @@
 
 A weather app for the Linux desktop, written in Rust with GTK 4 and libadwaita. The layout follows macOS Weather: a grid of cards over a sky that moves with the current conditions.
 
-![Kiwi Weather showing a sunny day in Florida, Uruguay](screenshots/3_Florida_sun.png)
+![Kiwi Weather showing a sunny day in Florida, Uruguay](data/screenshots/3_Florida_sun.png)
 
 ## Top bar and date menu
 

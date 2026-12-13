@@ -31,19 +31,19 @@
   <url type="vcs-browser">https://github.com/kem-a/kiwi-weather</url>
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/kem-a/kiwi-weather/main/screenshots/1_Oslo_night.png</image>
+      <image>https://raw.githubusercontent.com/kem-a/kiwi-weather/main/data/screenshots/1_Oslo_night.png</image>
       <caption>A clear night in Oslo with the wind forecast</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/kem-a/kiwi-weather/main/screenshots/2_Paris_rain.png</image>
+      <image>https://raw.githubusercontent.com/kem-a/kiwi-weather/main/data/screenshots/2_Paris_rain.png</image>
       <caption>Light rain in Paris with the precipitation forecast</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/kem-a/kiwi-weather/main/screenshots/3_Florida_sun.png</image>
+      <image>https://raw.githubusercontent.com/kem-a/kiwi-weather/main/data/screenshots/3_Florida_sun.png</image>
       <caption>Sun and clouds in Florida, Uruguay</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/kem-a/kiwi-weather/main/screenshots/4_Cape_Town_cloudy.png</image>
+      <image>https://raw.githubusercontent.com/kem-a/kiwi-weather/main/data/screenshots/4_Cape_Town_cloudy.png</image>
       <caption>A cloudy evening in Cape Town</caption>
     </screenshot>
   </screenshots>
