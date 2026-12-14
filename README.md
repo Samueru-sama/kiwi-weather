@@ -11,6 +11,12 @@
 
 A weather app for the Linux desktop, written in Rust with GTK 4 and libadwaita. The layout follows macOS Weather: a grid of cards over a sky that moves with the current conditions.
 
+> **This AppImage bundles everything and it should work on any Linux distro, including old and musl-based ones.**
+
+Kiwi Weather doesn't require FUSE to run, thanks to the [uruntime](https://github.com/VHSgunzo/uruntime)
+
+## Preview
+
 ![Kiwi Weather showing a sunny day in Florida, Uruguay](data/screenshots/3_Florida_sun.png)
 
 ## Top bar and date menu
